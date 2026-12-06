@@ -1,6 +1,6 @@
 package com.reykunzz.harvestmoon
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,7 +11,7 @@ import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.documentfile.provider.DocumentFile
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private val bg = Color.rgb(18, 22, 27)
     private val panel = Color.rgb(31, 38, 45)
     private val accent = Color.rgb(132, 190, 115)
