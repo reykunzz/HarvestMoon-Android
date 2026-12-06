@@ -217,6 +217,7 @@ class MainActivity : ComponentActivity() {
     }
 
 
+
     private fun showAssetInfo(asset: AssetRow) {
         val file = asset.path.split('/').fold(rootTree) { current, part ->
             current?.findFile(part)
@@ -233,9 +234,14 @@ class MainActivity : ComponentActivity() {
 
         val data = try {
             contentResolver.openInputStream(file.uri)?.use { input ->
-                val buffer = ByteArray(64)
-                val count = input.read(buffer)
-                if (count > 0) buffer.copyOf(count) else byteArrayOf()
+                val buffer = ByteArray(256)
+                var total = 0
+                while (total < buffer.size) {
+                    val count = input.read(buffer, total, buffer.size - total)
+                    if (count <= 0) break
+                    total += count
+                }
+                buffer.copyOf(total)
             } ?: byteArrayOf()
         } catch (e: Exception) {
             AlertDialog.Builder(this)
@@ -250,34 +256,84 @@ class MainActivity : ComponentActivity() {
             for (offset in data.indices step 16) {
                 val end = minOf(offset + 16, data.size)
                 val chunk = data.sliceArray(offset until end)
+
                 val hexPart = chunk.joinToString(" ") {
                     "%02X".format(it.toInt() and 0xFF)
                 }
+
                 val asciiPart = chunk.joinToString("") {
                     val value = it.toInt() and 0xFF
                     if (value in 32..126) value.toChar().toString() else "."
                 }
+
                 append("%04X  %-47s  %s".format(offset, hexPart, asciiPart))
                 append("\n")
             }
         }
 
-        val message = """
+        val littleEndian = buildString {
+            append("OFFSET       HEX DWORD       UINT32       ANALISIS\n")
+            append("---------------------------------------------------\n")
+
+            for (offset in 0 until data.size step 4) {
+                if (offset + 4 > data.size) break
+
+                val b0 = data[offset].toLong() and 0xFF
+                val b1 = data[offset + 1].toLong() and 0xFF
+                val b2 = data[offset + 2].toLong() and 0xFF
+                val b3 = data[offset + 3].toLong() and 0xFF
+
+                val value = b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
+                val candidate = value >= 256L && value < asset.size
+
+                append(
+                    "%04X         %02X %02X %02X %02X     %-10d %s".format(
+                        offset,
+                        b0, b1, b2, b3,
+                        value,
+                        if (candidate) "<- kandidat offset" else ""
+                    )
+                )
+                append("\n")
+            }
+        }
+
+        val report = """
+            HARVEST MOON - HDA ANALYSIS
+
             Nama: ${asset.name}
             Kategori: ${asset.group}
-            Ukuran: ${formatSize(asset.size)}
+            Ukuran: ${asset.size} bytes
+            Lokasi: ${asset.path}
 
-            Lokasi:
-            ${asset.path}
-
-            HEADER AWAL (${data.size} BYTE)
-
+            HEADER HEX (${data.size} BYTE)
             $hex
+
+            ANALISIS UINT32 LITTLE ENDIAN
+            $littleEndian
+
+            CATATAN:
+            Kandidat offset hanya berdasarkan nilai
+            yang berada dalam rentang ukuran file.
+            Belum membuktikan bahwa nilai tersebut
+            benar-benar merupakan alamat data.
         """.trimIndent()
 
         AlertDialog.Builder(this)
-            .setTitle(asset.name)
-            .setMessage(message)
+            .setTitle("HDA Analyzer - ${asset.name}")
+            .setMessage(report)
+            .setNeutralButton("SALIN LAPORAN") { _, _ ->
+                val clipboard = getSystemService(
+                    android.content.Context.CLIPBOARD_SERVICE
+                ) as android.content.ClipboardManager
+
+                clipboard.setPrimaryClip(
+                    android.content.ClipData.newPlainText(
+                        "HDA Analysis",
+                        report
+                    )
+                )
+            }
             .setPositiveButton("TUTUP", null)
             .show()
     }
