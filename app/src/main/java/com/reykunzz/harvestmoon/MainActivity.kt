@@ -211,7 +211,74 @@ class MainActivity : ComponentActivity() {
             val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             params.bottomMargin = dp(8)
             listBox.addView(card, params)
+            card.setOnClickListener { showAssetInfo(asset) }
         }
+    }
+
+
+    private fun showAssetInfo(asset: AssetRow) {
+        val file = asset.path.split('/').fold(rootTree) { current, part ->
+            current?.findFile(part)
+        }
+
+        if (file == null) {
+            AlertDialog.Builder(this)
+                .setTitle("File tidak ditemukan")
+                .setMessage(asset.path)
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+
+        val data = try {
+            contentResolver.openInputStream(file.uri)?.use { input ->
+                val buffer = ByteArray(64)
+                val count = input.read(buffer)
+                if (count > 0) buffer.copyOf(count) else byteArrayOf()
+            } ?: byteArrayOf()
+        } catch (e: Exception) {
+            AlertDialog.Builder(this)
+                .setTitle("Gagal membaca file")
+                .setMessage(e.message ?: "Kesalahan tidak diketahui")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+
+        val hex = buildString {
+            for (offset in data.indices step 16) {
+                val end = minOf(offset + 16, data.size)
+                val chunk = data.sliceArray(offset until end)
+                val hexPart = chunk.joinToString(" ") {
+                    "%02X".format(it.toInt() and 0xFF)
+                }
+                val asciiPart = chunk.joinToString("") {
+                    val value = it.toInt() and 0xFF
+                    if (value in 32..126) value.toChar().toString() else "."
+                }
+                append("%04X  %-47s  %s".format(offset, hexPart, asciiPart))
+                append("\n")
+            }
+        }
+
+        val message = """
+            Nama: ${asset.name}
+            Kategori: ${asset.group}
+            Ukuran: ${formatSize(asset.size)}
+
+            Lokasi:
+            ${asset.path}
+
+            HEADER AWAL (${data.size} BYTE)
+
+            $hex
+        """.trimIndent()
+
+        AlertDialog.Builder(this)
+            .setTitle(asset.name)
+            .setMessage(message)
+            .setPositiveButton("TUTUP", null)
+            .show()
     }
 
     private fun formatSize(bytes: Long): String {
