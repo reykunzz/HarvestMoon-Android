@@ -1,32 +1,14 @@
-# Harvest Moon: Save the Homeland — Android Native Prototype
+# Harvest Moon: Save the Homeland — Native Android prototype
 
-Prototype awal aplikasi Android native menggunakan Kotlin.
+Version 0.2.0 adds an Android Storage Access Framework folder picker and an HDA Asset Explorer.
 
-## Isi versi 0.1.0
-- Main menu awal.
-- Halaman Asset Manager.
-- Pemilih folder data menggunakan Android Storage Access Framework.
-- Penyimpanan URI folder yang dipilih.
-- GitHub Actions untuk membangun APK debug.
+## Build
+This project builds a debug APK with `gradle assembleDebug` using JDK 17, Android SDK, and Gradle 8.9.
 
-## Build melalui GitHub Actions
-1. Buat repository GitHub.
-2. Upload/push seluruh isi folder project ini ke branch `main`.
-3. Buka tab **Actions**.
-4. Jalankan workflow **Android APK** atau tunggu workflow berjalan setelah push.
-5. Unduh artifact `harvest-moon-native-debug`.
+## Use
+1. Install and open the app.
+2. Tap **PILIH FOLDER DATA GAME**.
+3. Select the extracted `HM_Extracted` folder in Android's folder picker and grant access.
+4. Browse detected `.HDA` files, search by filename/path, or filter by category.
 
-## Build lokal
-Memerlukan JDK 17, Android SDK Platform 35, Build Tools 35.0.0, dan Gradle 8.11.1.
-
-```bash
-gradle assembleDebug
-```
-
-APK akan berada di:
-`app/build/outputs/apk/debug/app-debug.apk`
-
-## Catatan
-Ini belum merupakan game yang dapat dimainkan. Project ini adalah kerangka aplikasi native. Renderer, parser/decoder HDA, sistem animasi, gameplay, audio, dan save/load belum dibuat.
-
-Tidak ada executable PS2 maupun aset game yang disertakan. Gunakan dump game milik sendiri untuk pengembangan lokal. Jangan mendistribusikan aset atau kode game berhak cipta.
+The explorer only indexes file names, paths, and sizes. It does not decode or preview HDA contents yet. The game executable and proprietary game assets are not included.

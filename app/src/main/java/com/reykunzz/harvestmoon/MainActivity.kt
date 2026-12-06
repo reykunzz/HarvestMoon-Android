@@ -1,225 +1,228 @@
 package com.reykunzz.harvestmoon
 
 import android.app.Activity
-import android.app.AlertDialog
-import android.content.Intent
+import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.net.Uri
-import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
+import android.view.ViewGroup
+import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.documentfile.provider.DocumentFile
 
 class MainActivity : Activity() {
+    private val bg = Color.rgb(18, 22, 27)
+    private val panel = Color.rgb(31, 38, 45)
+    private val accent = Color.rgb(132, 190, 115)
+    private val muted = Color.rgb(170, 181, 190)
 
-    private val prefs by lazy { getSharedPreferences("hm_native", MODE_PRIVATE) }
-    private val folderPickerRequest = 4101
-    private lateinit var content: LinearLayout
+    private var rootTree: DocumentFile? = null
+    private var allAssets: List<AssetRow> = emptyList()
+    private lateinit var listBox: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var search: EditText
+    private lateinit var category: Spinner
 
-    private val forest = Color.rgb(23, 45, 34)
-    private val green = Color.rgb(53, 105, 67)
-    private val cream = Color.rgb(246, 239, 218)
-    private val gold = Color.rgb(229, 184, 92)
-    private val brown = Color.rgb(105, 72, 45)
-    private val muted = Color.rgb(194, 202, 184)
+    private data class AssetRow(val name: String, val path: String, val size: Long, val group: String)
+
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            } catch (_: Exception) {}
+            rootTree = DocumentFile.fromTreeUri(this, uri)
+            status.text = "Folder dipilih: ${rootTree?.name ?: "Game data"}"
+            scanAssets()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        showHome()
+        showExplorer()
     }
 
-    private fun baseScreen(): LinearLayout {
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(forest)
-            isFillViewport = true
-        }
-        content = LinearLayout(this).apply {
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun showExplorer() {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(28), dp(24), dp(28))
+            setBackgroundColor(bg)
+            setPadding(dp(18), dp(22), dp(18), dp(12))
         }
-        scroll.addView(content)
-        setContentView(scroll)
-        return content
-    }
-
-    private fun showHome() {
-        baseScreen()
-
-        val emblem = TextView(this).apply {
-            text = "✦"
-            textSize = 42f
-            setTextColor(gold)
-            gravity = Gravity.CENTER
-        }
-        content.addView(emblem, matchWrap())
 
         val title = TextView(this).apply {
             text = "HARVEST MOON"
-            textSize = 29f
-            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            letterSpacing = 0.08f
-            setTextColor(cream)
-            gravity = Gravity.CENTER
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
         }
-        content.addView(title, matchWrap())
+        root.addView(title)
 
         val subtitle = TextView(this).apply {
-            text = "SAVE THE HOMELAND  •  NATIVE PROJECT"
+            text = "SAVE THE HOMELAND  •  NATIVE ANDROID"
             textSize = 11f
-            letterSpacing = 0.10f
-            setTextColor(gold)
-            gravity = Gravity.CENTER
+            setTextColor(accent)
+            setPadding(0, dp(3), 0, dp(18))
         }
-        content.addView(subtitle, matchWrap())
+        root.addView(subtitle)
 
-        space(30)
-        val panel = card()
-        content.addView(panel, matchWrap())
-        panel.addView(label("PROJECT PROTOTYPE  v0.1.0", gold, 12f, true))
-        panel.addView(label("Fondasi aplikasi Android native sedang disiapkan.", cream, 15f))
-        panel.addView(label("Tahap saat ini: kerangka aplikasi dan pemilihan folder data game.", muted, 12f))
+        val scanButton = Button(this).apply {
+            text = "PILIH FOLDER DATA GAME"
+            setOnClickListener { folderPicker.launch(null) }
+        }
+        root.addView(scanButton, matchWrap())
 
-        space(24)
-        addMenuButton("START", "Fondasi gameplay belum tersedia. Kita sedang menyiapkan asset loader.")
-        addMenuButton("ASSET MANAGER") { showAssetManager() }
-        addMenuButton("SETTINGS") { showSettings() }
-        addMenuButton("ABOUT") { showAbout() }
+        status = TextView(this).apply {
+            text = "Belum ada folder yang dipilih."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(dp(2), dp(10), dp(2), dp(12))
+        }
+        root.addView(status)
 
-        space(24)
-        content.addView(label("An independent fan-made technical project.", muted, 11f))
-        content.addView(label("Game assets are not included in this repository.", muted, 10f))
-    }
+        search = EditText(this).apply {
+            hint = "Cari nama file..."
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            setPadding(dp(12), 0, dp(12), 0)
+            setBackgroundColor(panel)
+            addTextChangedListener(SimpleTextWatcher { renderAssets() })
+        }
+        root.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
 
-    private fun showAssetManager() {
-        baseScreen()
-        addHeader("ASSET MANAGER", "Pilih folder hasil ekstraksi disc game milikmu.")
-        val saved = prefs.getString("game_folder", null)
-        val panel = card()
-        content.addView(panel, matchWrap())
-        panel.addView(label("GAME DATA DIRECTORY", gold, 12f, true))
-        panel.addView(label(saved ?: "Belum ada folder yang dipilih.", cream, 13f))
-        space(16)
-        addMenuButton("PILIH FOLDER DATA") { pickGameFolder() }
-        addMenuButton("KEMBALI") { showHome() }
-        space(20)
-        content.addView(label("Status: folder picker aktif. Pembacaan dan decoding HDA akan ditambahkan pada tahap berikutnya.", muted, 12f))
-    }
-
-    private fun showSettings() {
-        AlertDialog.Builder(this)
-            .setTitle("Settings")
-            .setMessage("Prototype v0.1.0\\n\\nPengaturan grafis dan kontrol akan ditambahkan setelah renderer tersedia.")
-            .setPositiveButton("OK", null)
-            .show()
-    }
-
-    private fun showAbout() {
-        AlertDialog.Builder(this)
-            .setTitle("About")
-            .setMessage("Harvest Moon: Save the Homeland — Native Android research prototype.\\n\\nProject ini membangun ulang engine secara bertahap. File game tidak disertakan.")
-            .setPositiveButton("OK", null)
-            .show()
-    }
-
-    private fun pickGameFolder() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-        intent.addFlags(
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-        )
-        startActivityForResult(intent, folderPickerRequest)
-    }
-
-    @Deprecated("Kept for compatibility with the initial prototype.")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == folderPickerRequest && resultCode == RESULT_OK) {
-            val uri: Uri? = data?.data
-            if (uri != null) {
-                val flags = data.flags and
-                    (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                try {
-                    contentResolver.takePersistableUriPermission(uri, flags)
-                } catch (_: SecurityException) {
-                    // Read access may still be usable for this session.
+        category = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("Semua kategori", "CGDATA", "SOUND", "MSG", "EVENT", "Lainnya")
+            )
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    renderAssets()
                 }
-                prefs.edit().putString("game_folder", uri.toString()).apply()
-                Toast.makeText(this, "Folder berhasil dipilih", Toast.LENGTH_SHORT).show()
-                showAssetManager()
+            }
+        }
+        root.addView(category, matchWrap())
+
+        val countLabel = TextView(this).apply {
+            text = "DAFTAR ASET"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(accent)
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        root.addView(countLabel)
+
+        val scroll = ScrollView(this)
+        listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(listBox)
+        root.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        setContentView(root)
+        renderAssets()
+    }
+
+    private fun matchWrap() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+
+    private fun scanAssets() {
+        val tree = rootTree ?: return
+        val found = mutableListOf<AssetRow>()
+        walk(tree, "", found)
+        allAssets = found.sortedBy { it.path.lowercase() }
+        status.text = "Pemindaian selesai: ${allAssets.size} file HDA ditemukan."
+        renderAssets()
+    }
+
+    private fun walk(dir: DocumentFile, relative: String, out: MutableList<AssetRow>) {
+        val children = try { dir.listFiles() } catch (_: Exception) { emptyArray() }
+        for (child in children) {
+            val name = child.name ?: continue
+            val path = if (relative.isEmpty()) name else "$relative/$name"
+            if (child.isDirectory) {
+                walk(child, path, out)
+            } else if (name.endsWith(".hda", ignoreCase = true)) {
+                val group = path.substringBefore("/", "Lainnya").uppercase()
+                    .let { if (it in listOf("CGDATA", "SOUND", "MSG", "EVENT")) it else "Lainnya" }
+                out.add(AssetRow(name, path, child.length(), group))
             }
         }
     }
 
-    private fun addHeader(title: String, subtitle: String) {
-        content.addView(label(title, cream, 25f, true))
-        content.addView(label(subtitle, muted, 13f))
-        space(24)
-    }
+    private fun renderAssets() {
+        if (!::listBox.isInitialized) return
+        listBox.removeAllViews()
+        val query = if (::search.isInitialized) search.text.toString().trim().lowercase() else ""
+        val selected = if (::category.isInitialized) category.selectedItem?.toString() ?: "Semua kategori" else "Semua kategori"
+        val filtered = allAssets.filter {
+            (query.isEmpty() || it.name.lowercase().contains(query) || it.path.lowercase().contains(query)) &&
+                (selected == "Semua kategori" || it.group.equals(selected, true))
+        }
 
-    private fun addMenuButton(text: String, message: String) {
-        addMenuButton(text) {
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        if (filtered.isEmpty()) {
+            val empty = TextView(this).apply {
+                text = if (allAssets.isEmpty()) "Belum ada aset. Pilih folder HM_Extracted untuk mulai memindai." else "Tidak ada file yang cocok."
+                setTextColor(muted)
+                textSize = 13f
+                setPadding(dp(12), dp(20), dp(12), dp(20))
+            }
+            listBox.addView(empty)
+            return
+        }
+
+        val summary = TextView(this).apply {
+            text = "${filtered.size} / ${allAssets.size} aset"
+            setTextColor(muted)
+            textSize = 11f
+            setPadding(dp(2), 0, 0, dp(8))
+        }
+        listBox.addView(summary)
+
+        filtered.forEach { asset ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), dp(11), dp(13), dp(11))
+                setBackgroundColor(panel)
+            }
+            val name = TextView(this).apply {
+                text = asset.name
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+            }
+            val detail = TextView(this).apply {
+                text = "${asset.group}  •  ${formatSize(asset.size)}\n${asset.path}"
+                textSize = 10f
+                setTextColor(muted)
+                setPadding(0, dp(5), 0, 0)
+            }
+            card.addView(name)
+            card.addView(detail)
+            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            params.bottomMargin = dp(8)
+            listBox.addView(card, params)
         }
     }
 
-    private fun addMenuButton(text: String, action: () -> Unit) {
-        val button = Button(this).apply {
-            this.text = text
-            textSize = 14f
-            letterSpacing = 0.08f
-            setTextColor(cream)
-            isAllCaps = false
-            background = rounded(green, 14)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            setOnClickListener { action() }
-        }
-        val params = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(54)
-        ).apply { topMargin = dp(9) }
-        content.addView(button, params)
+    private fun formatSize(bytes: Long): String {
+        if (bytes < 1024) return "$bytes B"
+        if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0)
+        return String.format("%.2f MB", bytes / (1024.0 * 1024.0))
     }
 
-    private fun card(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(18), dp(18), dp(18), dp(18))
-        background = rounded(brown, 18)
+    private class SimpleTextWatcher(val changed: () -> Unit) : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { changed() }
+        override fun afterTextChanged(s: android.text.Editable?) {}
     }
-
-    private fun label(
-        text: String,
-        color: Int,
-        size: Float,
-        bold: Boolean = false
-    ) = TextView(this).apply {
-        this.text = text
-        textSize = size
-        setTextColor(color)
-        gravity = Gravity.CENTER
-        setPadding(0, dp(5), 0, dp(5))
-        if (bold) typeface = Typeface.DEFAULT_BOLD
-    }
-
-    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
-    }
-
-    private fun space(height: Int) {
-        content.addView(View(this), LinearLayout.LayoutParams(1, dp(height)))
-    }
-
-    private fun matchWrap() = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    )
-
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
 }
